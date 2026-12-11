@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Love Heart Words</title>
+
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #040406;
+      overflow: hidden;
+      position: relative;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", "Noto Sans CJK SC", "Noto Sans KR", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
+    }
+
+    #rising-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 1;
+    }
+
+    .rising-heart {
+      position: absolute;
+      bottom: -36px;
+      line-height: 1;
+      will-change: transform, opacity;
+      animation: floatUpHeart linear forwards;
+      text-shadow: 0 0 8px rgba(255, 68, 102, 0.35);
+    }
+
+    @keyframes floatUpHeart {
+      0% {
+        transform: translate3d(0, 0, 0) scale(0.85);
+        opacity: 0;
+      }
+      15% {
+        opacity: var(--max-op, 0.28);
+      }
+      80% {
+        opacity: var(--max-op, 0.28);
+      }
+      100% {
+        transform: translate3d(var(--drift, 16px), -112vh, 0) scale(1.08);
+        opacity: 0;
+      }
+    }
+
+    canvas {
+      position: relative;
+      z-index: 2;
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    /* Muncul hanya jika browser memblokir autoplay bersuara saat pertama dibuka */
+    #audio-hint {
+      position: fixed;
+      left: 50%;
+      bottom: 26px;
+      transform: translateX(-50%);
+      z-index: 3;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(255, 68, 92, 0.18);
+      border: 1px solid rgba(255, 110, 134, 0.45);
+      color: #ffd6de;
+      font-size: 12px;
+      letter-spacing: 0.3px;
+      backdrop-filter: blur(4px);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+      white-space: nowrap;
+    }
+
+    #audio-hint.show {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <!-- Ganti src="audio.mp3" dengan nama file audio kamu di folder SPCK Editor -->
+  <audio id="bgMusic" src="audio.mp3" loop preload="auto"></audio>
+  <div id="rising-layer"></div>
+  <canvas id="heartCanvas"></canvas>
+  <div id="audio-hint">Tap layar untuk nyalain musik 💗</div>
+
+  <script>
+    const canvas = document.getElementById("heartCanvas");
+    const ctx = canvas.getContext("2d");
+    const risingLayer = document.getElementById("rising-layer");
+    const bgMusic = document.getElementById("bgMusic");
+    const audioHint = document.getElementById("audio-hint");
+
+    const PHRASES = [
+      "Σ' αγαπώ", "Te amo", "Anh yêu em", "I love you",
+      "Ich liebe dich", "Ti amo", "Je t'aime", "Eu te amo",
+      "Ik hou van jou", "Jag älskar dig", "Kocham cię", "爱你",
+      "사랑해", "Aku cinta kamu", "Aku cinta kamu", "愛してる"
+    ];
+
+    const SHORT_PHRASES = [
+      "爱你", "사랑해", "愛してる", "Ti amo", "Te amo", "Eu te amo"
+    ];
+
+    const TIP_PHRASES = ["爱你", "사랑해", "愛してる", "Ti amo"];
+
+    let points = [];
+    let currentIndex = 0;
+    let lastSpawnTime = 0;
+    let finishedAt = null;
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+    let musicStarted = false;
+
+    function tryPlayAudio() {
+      if (musicStarted || !bgMusic) return;
+      const playPromise = bgMusic.play();
+      if (playPromise && typeof playPromise.then === "function") {
+        playPromise.then(() => {
+          musicStarted = true;
+          audioHint.classList.remove("show");
+        }).catch(() => {
+          audioHint.classList.add("show");
+        });
+      } else {
+        musicStarted = true;
+        audioHint.classList.remove("show");
+      }
+    }
+
+    // Coba putar otomatis sejak halaman dimuat
+    window.addEventListener("DOMContentLoaded", tryPlayAudio);
+    window.addEventListener("load", tryPlayAudio);
+
+    ["pointerdown", "touchstart", "click"].forEach((evtName) => {
+      window.addEventListener(evtName, tryPlayAudio, { passive: true });
+    });
+
+    function spawnRisingHeart(initialDelay = 0) {
+      const el = document.createElement("span");
+      el.className = "rising-heart";
+      el.textContent = "💗";
+
+      const size = (Math.random() * 9 + 11).toFixed(1);
+      const left = (Math.random() * 96 + 2).toFixed(1);
+      const dur = (Math.random() * 4.5 + 6.5).toFixed(2);
+      const drift = ((Math.random() - 0.5) * 44).toFixed(0) + "px";
+      const maxOp = (Math.random() * 0.16 + 0.18).toFixed(2);
+
+      el.style.left = left + "vw";
+      el.style.fontSize = size + "px";
+      el.style.animationDuration = dur + "s";
+      el.style.animationDelay = initialDelay + "ms";
+      el.style.setProperty("--drift", drift);
+      el.style.setProperty("--max-op", maxOp);
+
+      risingLayer.appendChild(el);
+      setTimeout(() => {
+        el.remove();
+      }, (parseFloat(dur) * 1000) + initialDelay + 250);
+    }
+
+    for (let i = 0; i < 24; i++) {
+      spawnRisingHeart(i * 180);
+    }
+    setInterval(() => {
+      spawnRisingHeart(0);
+      if (Math.random() > 0.45) spawnRisingHeart(120);
+    }, 520);
+
+    function rawHeart(t) {
+      const x = 16 * Math.pow(Math.sin(t), 3);
+      const y =
+        13 * Math.cos(t) -
+        5 * Math.cos(2 * t) -
+        2 * Math.cos(3 * t) -
+        Math.cos(4 * t);
+      return { x, y };
+    }
+
+    function toScreen(hx, hy, scale, cx, cy) {
+      return {
+        x: cx + hx * scale,
+        y: cy - hy * scale
+      };
+    }
+
+    function getHeartXSpansAtY(targetY, scale, cx, cy) {
+      const samples = 540;
+      const intersections = [];
+
+      for (let i = 0; i < samples; i++) {
+        const t1 = (i / samples) * Math.PI * 2;
+        const t2 = ((i + 1) / samples) * Math.PI * 2;
+        const p1 = toScreen(rawHeart(t1).x, rawHeart(t1).y, scale, cx, cy);
+        const p2 = toScreen(rawHeart(t2).x, rawHeart(t2).y, scale, cx, cy);
+
+        if ((p1.y <= targetY && p2.y >= targetY) || (p2.y <= targetY && p1.y >= targetY)) {
+          const dy = p2.y - p1.y;
+          const ratio = Math.abs(dy) < 1e-6 ? 0.5 : (targetY - p1.y) / dy;
+          const ix = p1.x + ratio * (p2.x - p1.x);
+          intersections.push(ix);
+        }
+      }
+
+      intersections.sort((a, b) => a - b);
+      const spans = [];
+      for (let i = 0; i + 1 < intersections.length; i += 2) {
+        if (intersections[i + 1] - intersections[i] > 1.5) {
+          spans.push([intersections[i], intersections[i + 1]]);
+        }
+      }
+      return spans;
+    }
+
+    function isInsideSpans(x, spans, margin = 0) {
+      for (const [left, right] of spans) {
+        if (x >= left + margin && x <= right - margin) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function fitsWithoutOverlap(x, y, phrase, size, placed, mode = "normal") {
+      ctx.font = `700 ${size}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", sans-serif`;
+      const padX = mode === "tip" ? 0.2 : mode === "gap" ? 0.6 : mode === "tight" ? 1.0 : 1.8;
+      const hRatio = mode === "tip" ? 0.36 : mode === "gap" ? 0.42 : mode === "tight" ? 0.48 : 0.55;
+      const halfW = ctx.measureText(phrase).width * 0.5 + padX;
+      const halfH = size * hRatio;
+
+      for (let i = 0; i < placed.length; i++) {
+        const p = placed[i];
+        const dx = Math.abs(p.x - x);
+        const dy = Math.abs(p.y - y);
+        if (dx < halfW + p.halfW && dy < halfH + p.halfH) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    function addPoint(x, y, phrase, size, placed, mode = "normal") {
+      ctx.font = `700 ${size}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", sans-serif`;
+      const padX = mode === "tip" ? 0.2 : mode === "gap" ? 0.6 : mode === "tight" ? 1.0 : 1.8;
+      const hRatio = mode === "tip" ? 0.36 : mode === "gap" ? 0.42 : mode === "tight" ? 0.48 : 0.55;
+      const halfW = ctx.measureText(phrase).width * 0.5 + padX;
+      const halfH = size * hRatio;
+
+      placed.push({ x, y, phrase, size, halfW, halfH });
+      points.push({
+        x,
+        y,
+        phrase,
+        size,
+        alpha: 0
+      });
+    }
+
+    function buildHeartPoints() {
+      points = [];
+      currentIndex = 0;
+      finishedAt = null;
+      const placed = [];
+
+      const minSide = Math.min(width, height);
+      const scale = Math.max(8.8, Math.min(13.8, minSide * 0.0228));
+      const cx = width * 0.5;
+      const cy = height * 0.49;
+
+      const outlineSteps = 210;
+      let phraseIdx = 0;
+      for (let i = 0; i < outlineSteps; i++) {
+        const t = -0.55 + (i / outlineSteps) * Math.PI * 2;
+        const raw = rawHeart(t);
+        const pt = toScreen(raw.x, raw.y, scale, cx, cy);
+        const isBottomTip = pt.y > cy + 9.5 * scale;
+        const phrase = isBottomTip
+          ? TIP_PHRASES[phraseIdx % TIP_PHRASES.length]
+          : PHRASES[phraseIdx % PHRASES.length];
+        const size = isBottomTip ? 6.2 : 8.0;
+
+        if (fitsWithoutOverlap(pt.x, pt.y, phrase, size, placed, isBottomTip ? "tip" : "tight")) {
+          addPoint(pt.x, pt.y, phrase, size, placed, isBottomTip ? "tip" : "tight");
+          phraseIdx++;
+        }
+      }
+
+      const topY = cy - 12.2 * scale;
+      const bottomY = cy + 16.8 * scale;
+      const rowStep = Math.max(8.2, scale * 0.76);
+      const colStep = Math.max(10.5, scale * 1.0);
+
+      let row = 0;
+      for (let y = topY; y <= bottomY; y += rowStep) {
+        const spans = getHeartXSpansAtY(y, scale, cx, cy);
+        if (spans.length === 0) {
+          row++;
+          continue;
+        }
+
+        const minX = spans[0][0];
+        const maxX = spans[spans.length - 1][1];
+        const spanWidth = maxX - minX;
+        const isLowerTip = y > cy + 8.0 * scale;
+        const localColStep = isLowerTip ? Math.max(7.5, scale * 0.72) : colStep;
+        const shift = (row % 2) * (localColStep * 0.5);
+        const baseSize = y > cy + 12.5 * scale ? 5.4 : isLowerTip ? 6.0 : 7.6;
+
+        for (let x = minX + shift; x <= maxX; x += localColStep) {
+          if (!isInsideSpans(x, spans, 0)) continue;
+
+          const nearEdge = Math.min(x - minX, maxX - x) < spanWidth * 0.18;
+          const phrase = isLowerTip
+            ? TIP_PHRASES[(row + Math.floor(x / localColStep)) % TIP_PHRASES.length]
+            : nearEdge
+              ? SHORT_PHRASES[(row + Math.floor(x / localColStep)) % SHORT_PHRASES.length]
+              : PHRASES[(row * 4 + Math.floor((x - minX) / localColStep)) % PHRASES.length];
+
+          const mode = isLowerTip ? "tip" : nearEdge ? "tight" : "normal";
+          if (fitsWithoutOverlap(x, y, phrase, baseSize, placed, mode)) {
+            addPoint(x, y, phrase, baseSize, placed, mode);
+          }
+        }
+        row++;
+      }
+
+      const gapRowStep = Math.max(6.4, scale * 0.58);
+      const gapColStep = Math.max(8.2, scale * 0.76);
+      let gapRow = 0;
+      for (let y = topY + gapRowStep * 0.5; y <= bottomY; y += gapRowStep) {
+        const spans = getHeartXSpansAtY(y, scale, cx, cy);
+        if (spans.length === 0) {
+          gapRow++;
+          continue;
+        }
+
+        const minX = spans[0][0];
+        const maxX = spans[spans.length - 1][1];
+        const gapShift = ((gapRow + 1) % 2) * (gapColStep * 0.5);
+        const isTip = y > cy + 8.0 * scale;
+        const gapSize = y > cy + 12.5 * scale ? 5.0 : isTip ? 5.6 : 6.8;
+
+        for (let x = minX + gapShift; x <= maxX; x += gapColStep) {
+          if (!isInsideSpans(x, spans, 0)) continue;
+          const phrase = isTip
+            ? TIP_PHRASES[(gapRow * 2 + Math.floor((x - minX) / gapColStep)) % TIP_PHRASES.length]
+            : SHORT_PHRASES[(gapRow * 3 + Math.floor((x - minX) / gapColStep)) % SHORT_PHRASES.length];
+
+          if (fitsWithoutOverlap(x, y, phrase, gapSize, placed, isTip ? "tip" : "gap")) {
+            addPoint(x, y, phrase, gapSize, placed, isTip ? "tip" : "gap");
+          }
+        }
+        gapRow++;
+      }
+
+      const tipY = cy + 16.4 * scale;
+      if (fitsWithoutOverlap(cx, tipY, "爱你", 5.2, placed, "tip")) {
+        addPoint(cx, tipY, "爱你", 5.2, placed, "tip");
+      }
+    }
+
+    function resizeCanvas() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth || document.documentElement.clientWidth || 360;
+      height = window.innerHeight || document.documentElement.clientHeight || 640;
+      canvas.width = Math.max(1, Math.floor(width * dpr));
+      canvas.height = Math.max(1, Math.floor(height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      buildHeartPoints();
+    }
+
+    function render(now) {
+      if (width <= 0 || height <= 0) {
+        resizeCanvas();
+      }
+      ctx.clearRect(0, 0, width, height);
+
+      if (currentIndex < points.length && now - lastSpawnTime >= 24) {
+        lastSpawnTime = now;
+        const batch = currentIndex < 30 ? 1 : 2;
+        for (let b = 0; b < batch && currentIndex < points.length; b++) {
+          currentIndex++;
+        }
+      }
+
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.shadowColor = "rgba(255, 68, 92, 0.82)";
+      ctx.shadowBlur = 7;
+
+      for (let i = 0; i < currentIndex; i++) {
+        const pt = points[i];
+        pt.alpha = Math.min(1, pt.alpha + 0.16);
+        ctx.font = `700 ${pt.size}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", sans-serif`;
+        ctx.fillStyle = `rgba(255, 86, 106, ${pt.alpha.toFixed(3)})`;
+        ctx.fillText(pt.phrase, pt.x, pt.y);
+      }
+
+      ctx.restore();
+
+      if (currentIndex >= points.length) {
+        if (finishedAt === null) finishedAt = now;
+        if (now - finishedAt > 1000) {
+          buildHeartPoints();
+        }
+      }
+
+      requestAnimationFrame(render);
+    }
+
+    canvas.addEventListener("pointerdown", () => {
+      tryPlayAudio();
+      if (currentIndex < points.length) {
+        currentIndex = Math.min(points.length, currentIndex + 16);
+      } else {
+        buildHeartPoints();
+      }
+    });
+
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+    requestAnimationFrame(render);
+  </script>
+</body>
+</html>
